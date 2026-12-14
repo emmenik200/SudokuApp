@@ -5,9 +5,10 @@ namespace SudokuApp
 {
     public class SudokuSolver
     {
+        private readonly Random rnd = new Random();
+
         public bool FillGrid(int[,] grid)
         {
-            Random rnd = new Random();
             for (int r = 0; r < 9; r++)
             {
                 for (int c = 0; c < 9; c++)
