@@ -6,171 +6,143 @@ namespace SudokuApp
 {
     public partial class MainForm : Form
     {
-        public static class Theme
-        {
-            public static readonly Color Bg = Color.FromArgb(24, 24, 27);
-            public static readonly Color Card = Color.FromArgb(39, 39, 42);
-            public static readonly Color Accent = Color.FromArgb(99, 102, 241);
-            public static readonly Color Text = Color.FromArgb(244, 244, 245);
-            public static readonly Color TextMuted = Color.FromArgb(161, 161, 170);
-            public static readonly Color CellBg = Color.FromArgb(27, 27, 31);
-            public static readonly Color CellFixed = Color.FromArgb(52, 53, 65);
-            public static readonly Color CellSelected = Color.FromArgb(67, 56, 202);
-            public static readonly Color CellError = Color.FromArgb(153, 27, 27);
-        }
+        private readonly AppTheme theme = new AppTheme();
+        private readonly UIControlFactory uiFactory;
+        private readonly GameSession session = new GameSession();
+        private readonly HighscoreManager highscoreManager = new HighscoreManager();
 
-        private readonly SudokuBoard board;
-        private readonly RecordManager recordManager;
+        private readonly Button[,] boardButtons = new Button[9, 9];
+        private readonly Font normalCellFont = new Font("Segoe UI", 16, FontStyle.Bold);
+        private readonly Font noteCellFont = new Font("Consolas", 7.5f, FontStyle.Bold);
 
-        private Button[,] boardButtons = new Button[9, 9];
         private int selectedRow = -1;
         private int selectedCol = -1;
-        private string currentDifficulty = "Łatwy";
 
-        private Timer? gameTimer;
-        private int secondsElapsed;
-
-        private Panel? menuPanel;
-        private Panel? difficultyPanel;
-        private Panel? gamePanel;
-        private Panel? recordsPanel;
-        private Label? timerLabel;
+        private Timer gameTimer = null!;
+        private Panel menuPanel = null!;
+        private Panel difficultyPanel = null!;
+        private Panel gamePanel = null!;
+        private Panel recordsPanel = null!;
+        private Label timerLabel = null!;
+        private Button btnHint = null!;
+        private Button btnNoteMode = null!;
 
         public MainForm()
         {
-            board = new SudokuBoard();
-            recordManager = new RecordManager();
+            uiFactory = new UIControlFactory(theme);
 
             InitializeWindow();
-            BuildMenuPanel();
-            BuildDifficultyPanel();
-            BuildRecordsPanel();
-            BuildGamePanel();
-
+            RebuildAllPanels();
             SwitchPanel(menuPanel);
         }
 
         private void InitializeWindow()
         {
-            this.Text = "Sudoku Master";
-            this.Size = new Size(600, 700);
-            this.StartPosition = FormStartPosition.CenterScreen;
-            this.FormBorderStyle = FormBorderStyle.FixedSingle;
-            this.MaximizeBox = false;
-            this.BackColor = Theme.Bg;
+            Text = "Sudoku Master";
+            Size = new Size(600, 725);
+            StartPosition = FormStartPosition.CenterScreen;
+            FormBorderStyle = FormBorderStyle.FixedSingle;
+            MaximizeBox = false;
+            BackColor = theme.Bg;
 
             gameTimer = new Timer { Interval = 1000 };
-            gameTimer.Tick += GameTimer_Tick;
+            gameTimer.Tick += (s, e) =>
+            {
+                session.TickSecond();
+                UpdateStatusLabels();
+            };
+        }
+
+        private void RebuildAllPanels()
+        {
+            Controls.Clear();
+            BackColor = theme.Bg;
+
+            BuildMenuPanel();
+            BuildDifficultyPanel();
+            BuildRecordsPanel();
+            BuildGamePanel();
         }
 
         private void BuildMenuPanel()
         {
-            menuPanel = CreateBasePanel();
+            menuPanel = uiFactory.CreateBasePanel();
 
-            Label title = new Label
-            {
-                Text = "SUDOKU",
-                Font = new Font("Segoe UI", 36, FontStyle.Bold),
-                ForeColor = Theme.Text,
-                AutoSize = true,
-                Location = new Point(190, 80)
-            };
+            Label title = uiFactory.CreateLabel("SUDOKU", 190, 75, 36);
 
-            Button btnPlay = CreateButton("GRAJ", 200, 220);
+            Button btnPlay = uiFactory.CreateButton("GRAJ", 200, 200);
             btnPlay.Click += (s, e) => SwitchPanel(difficultyPanel);
 
-            Button btnRecords = CreateButton("REKORDY", 200, 290);
+            Button btnRecords = uiFactory.CreateButton("REKORDY", 200, 270);
             btnRecords.Click += (s, e) => { UpdateRecordsView(); SwitchPanel(recordsPanel); };
 
-            Button btnExit = CreateButton("WYJDŹ", 200, 360);
+            string themeText = theme.IsDarkMode ? "Motyw: Ciemny" : "Motyw: Jasny";
+            Button btnTheme = uiFactory.CreateButton(themeText, 200, 340, 200, 50, true);
+            btnTheme.Click += (s, e) =>
+            {
+                theme.ToggleTheme();
+                RebuildAllPanels();
+                SwitchPanel(menuPanel);
+            };
+
+            Button btnExit = uiFactory.CreateButton("WYJDŹ", 200, 410, 200, 50, true);
             btnExit.Click += (s, e) => Application.Exit();
 
-            menuPanel.Controls.Add(title);
-            menuPanel.Controls.Add(btnPlay);
-            menuPanel.Controls.Add(btnRecords);
-            menuPanel.Controls.Add(btnExit);
-
-            this.Controls.Add(menuPanel);
+            menuPanel.Controls.AddRange(new Control[] { title, btnPlay, btnRecords, btnTheme, btnExit });
+            Controls.Add(menuPanel);
         }
 
         private void BuildDifficultyPanel()
         {
-            difficultyPanel = CreateBasePanel();
+            difficultyPanel = uiFactory.CreateBasePanel();
 
-            Label title = new Label
-            {
-                Text = "Wybierz Poziom Trudności",
-                Font = new Font("Segoe UI", 20, FontStyle.Bold),
-                ForeColor = Theme.Text,
-                AutoSize = true,
-                Location = new Point(135, 100)
-            };
+            Label title = uiFactory.CreateLabel("Wybierz Poziom Trudności", 135, 100, 20);
 
-            Button btnEasy = CreateButton("Łatwy", 200, 200);
+            Button btnEasy = uiFactory.CreateButton("Łatwy", 200, 200);
             btnEasy.Click += (s, e) => StartGame("Łatwy", 35);
 
-            Button btnMedium = CreateButton("Średni", 200, 270);
+            Button btnMedium = uiFactory.CreateButton("Średni", 200, 270);
             btnMedium.Click += (s, e) => StartGame("Średni", 45);
 
-            Button btnHard = CreateButton("Trudny", 200, 340);
+            Button btnHard = uiFactory.CreateButton("Trudny", 200, 340);
             btnHard.Click += (s, e) => StartGame("Trudny", 55);
 
-            Button btnBack = CreateButton("Powrót", 200, 430, Theme.Card);
+            Button btnBack = uiFactory.CreateButton("Powrót", 200, 430, 200, 50, true);
             btnBack.Click += (s, e) => SwitchPanel(menuPanel);
 
-            difficultyPanel.Controls.Add(title);
-            difficultyPanel.Controls.Add(btnEasy);
-            difficultyPanel.Controls.Add(btnMedium);
-            difficultyPanel.Controls.Add(btnHard);
-            difficultyPanel.Controls.Add(btnBack);
-
-            this.Controls.Add(difficultyPanel);
+            difficultyPanel.Controls.AddRange(new Control[] { title, btnEasy, btnMedium, btnHard, btnBack });
+            Controls.Add(difficultyPanel);
         }
 
         private void BuildRecordsPanel()
         {
-            recordsPanel = CreateBasePanel();
-            this.Controls.Add(recordsPanel);
+            recordsPanel = uiFactory.CreateBasePanel();
+            Controls.Add(recordsPanel);
         }
 
         private void UpdateRecordsView()
         {
             recordsPanel.Controls.Clear();
-
-            Label title = new Label
-            {
-                Text = "Najlepsze Czasy (TOP 5)",
-                Font = new Font("Segoe UI", 22, FontStyle.Bold),
-                ForeColor = Theme.Text,
-                AutoSize = true,
-                Location = new Point(130, 40)
-            };
-            recordsPanel.Controls.Add(title);
+            recordsPanel.Controls.Add(uiFactory.CreateLabel("Najlepsze Czasy (TOP 5)", 130, 40, 22));
 
             string[] diffs = { "Łatwy", "Średni", "Trudny" };
             int xPos = 40;
 
             foreach (var diff in diffs)
             {
-                Panel card = new Panel
-                {
-                    Size = new Size(160, 320),
-                    Location = new Point(xPos, 120),
-                    BackColor = Theme.Card
-                };
-
+                Panel card = new Panel { Size = new Size(160, 320), Location = new Point(xPos, 120), BackColor = theme.Card };
                 Label header = new Label
                 {
                     Text = diff,
                     Font = new Font("Segoe UI", 14, FontStyle.Bold),
-                    ForeColor = Theme.Accent,
+                    ForeColor = theme.Accent,
                     Dock = DockStyle.Top,
                     Height = 40,
                     TextAlign = ContentAlignment.MiddleCenter
                 };
                 card.Controls.Add(header);
 
-                var times = recordManager.GetTopRecords(diff);
+                var times = highscoreManager.GetTopHighscores(diff);
                 for (int i = 0; i < 5; i++)
                 {
                     string text = (i < times.Count) ? $"{i + 1}. {FormatTime(times[i])}" : $"{i + 1}. --:--";
@@ -178,7 +150,7 @@ namespace SudokuApp
                     {
                         Text = text,
                         Font = new Font("Segoe UI", 11, FontStyle.Regular),
-                        ForeColor = Theme.TextMuted,
+                        ForeColor = theme.TextMuted,
                         Location = new Point(10, 50 + (i * 45)),
                         Size = new Size(140, 30),
                         TextAlign = ContentAlignment.MiddleCenter
@@ -190,36 +162,30 @@ namespace SudokuApp
                 xPos += 180;
             }
 
-            Button btnBack = CreateButton("Powrót", 200, 480, Theme.Card);
+            Button btnBack = uiFactory.CreateButton("Powrót", 200, 480, 200, 50, true);
             btnBack.Click += (s, e) => SwitchPanel(menuPanel);
             recordsPanel.Controls.Add(btnBack);
         }
 
         private void BuildGamePanel()
         {
-            gamePanel = CreateBasePanel();
+            gamePanel = uiFactory.CreateBasePanel();
 
-            timerLabel = new Label
-            {
-                Text = "Czas: 00:00",
-                Font = new Font("Segoe UI", 16, FontStyle.Bold),
-                ForeColor = Theme.Text,
-                Location = new Point(40, 20),
-                AutoSize = true
-            };
+            timerLabel = uiFactory.CreateLabel("Czas: 00:00", 60, 20, 15);
             gamePanel.Controls.Add(timerLabel);
+
+            btnNoteMode = uiFactory.CreateButton("Tryb: Zwykły", 372, 15, 150, 34, true);
+            btnNoteMode.Click += (s, e) => ToggleNoteMode();
+            gamePanel.Controls.Add(btnNoteMode);
 
             Panel gridContainer = new Panel
             {
                 Size = new Size(462, 462),
-                Location = new Point(60, 65),
-                BackColor = Color.FromArgb(15, 15, 18)
+                Location = new Point(60, 62),
+                BackColor = theme.GridBorder
             };
 
-            int cellSize = 46;
-            int gapSize = 3;
-            int blockGapSize = 8;
-
+            int cellSize = 46, gapSize = 3, blockGapSize = 8;
             for (int r = 0; r < 9; r++)
             {
                 for (int c = 0; c < 9; c++)
@@ -227,18 +193,7 @@ namespace SudokuApp
                     int x = c * (cellSize + gapSize) + (c / 3) * blockGapSize + 4;
                     int y = r * (cellSize + gapSize) + (r / 3) * blockGapSize + 4;
 
-                    Button btn = new Button
-                    {
-                        Size = new Size(cellSize, cellSize),
-                        Location = new Point(x, y),
-                        FlatStyle = FlatStyle.Flat,
-                        Font = new Font("Segoe UI", 16, FontStyle.Bold),
-                        ForeColor = Theme.Text,
-                        BackColor = Theme.CellBg,
-                        Margin = new Padding(0)
-                    };
-                    btn.FlatAppearance.BorderSize = 0;
-
+                    Button btn = uiFactory.CreateGridCell(x, y, cellSize);
                     int row = r, col = c;
                     btn.Click += (s, e) => SelectCell(row, col);
                     boardButtons[r, c] = btn;
@@ -250,55 +205,48 @@ namespace SudokuApp
             for (int i = 1; i <= 9; i++)
             {
                 int val = i;
-                Button numBtn = new Button
-                {
-                    Text = val.ToString(),
-                    Size = new Size(40, 40),
-                    Location = new Point(60 + (i - 1) * 46, 540),
-                    FlatStyle = FlatStyle.Flat,
-                    BackColor = Theme.Card,
-                    ForeColor = Theme.Text,
-                    Font = new Font("Segoe UI", 12, FontStyle.Bold)
-                };
-                numBtn.FlatAppearance.BorderSize = 0;
+                Button numBtn = uiFactory.CreateButton(val.ToString(), 60 + (i - 1) * 46, 538, 40, 40, true);
+                numBtn.Font = new Font("Segoe UI", 12, FontStyle.Bold);
                 numBtn.Click += (s, e) => InputNumber(val);
                 gamePanel.Controls.Add(numBtn);
             }
 
-            Button btnClear = CreateButton("Wyczyść", 60, 590, Theme.Card);
-            btnClear.Size = new Size(100, 35);
-            btnClear.Font = new Font("Segoe UI", 10, FontStyle.Bold);
+            Button btnClear = uiFactory.CreateButton("Wyczyść", 60, 590, 95, 36, true);
             btnClear.Click += (s, e) => InputNumber(0);
 
-            Button btnMenu = CreateButton("Menu", 350, 590, Theme.Card);
-            btnMenu.Size = new Size(170, 35);
-            btnMenu.Font = new Font("Segoe UI", 10, FontStyle.Bold);
+            Button btnUndo = uiFactory.CreateButton("Cofnij", 163, 590, 90, 36, true);
+            btnUndo.Click += (s, e) => UndoMove();
+
+            btnHint = uiFactory.CreateButton("Podpowiedź (3)", 261, 590, 145, 36, true);
+            btnHint.Click += (s, e) => ApplyHint();
+
+            Button btnMenu = uiFactory.CreateButton("Menu", 414, 590, 108, 36, true);
             btnMenu.Click += (s, e) => { gameTimer.Stop(); SwitchPanel(menuPanel); };
 
-            gamePanel.Controls.Add(btnClear);
-            gamePanel.Controls.Add(btnMenu);
-
-            this.Controls.Add(gamePanel);
+            gamePanel.Controls.AddRange(new Control[] { btnClear, btnUndo, btnHint, btnMenu });
+            Controls.Add(gamePanel);
         }
 
         private void StartGame(string difficulty, int removedCells)
         {
-            currentDifficulty = difficulty;
-            board.Generate(removedCells);
-            secondsElapsed = 0;
-            timerLabel.Text = "Czas: 00:00";
+            session.StartNew(difficulty, removedCells);
             selectedRow = -1;
             selectedCol = -1;
-            gameTimer.Start();
+            UpdateStatusLabels();
             RefreshBoardUI();
+            gameTimer.Start();
             SwitchPanel(gamePanel);
+        }
+
+        private void ToggleNoteMode()
+        {
+            session.ToggleNoteMode();
+            UpdateStatusLabels();
         }
 
         private void SelectCell(int r, int c)
         {
-            // Brak możliwości kliknięcia i niebieskiego podświetlenia dla pól początkowych
-            if (board.Initial[r, c] != 0) return;
-
+            if (!session.Board.IsEditable(r, c)) return;
             selectedRow = r;
             selectedCol = c;
             HighlightBoard();
@@ -307,20 +255,49 @@ namespace SudokuApp
         private void InputNumber(int val)
         {
             if (selectedRow == -1 || selectedCol == -1) return;
-            if (!board.SetCell(selectedRow, selectedCol, val)) return;
+            if (!session.MakeMove(selectedRow, selectedCol, val)) return;
 
-            // Po wpisaniu cyfry zdejmujemy zaznaczenie (niebieskie tło od razu znika)
-            selectedRow = -1;
-            selectedCol = -1;
+            // W trybie zwykłym lub przy czyszczeniu zdejmujemy zaznaczenie;
+            // w trybie roboczym zostawiamy zaznaczenie, aby wygodnie wpisać kilka cyferek naraz
+            if (!session.IsNoteMode || val == 0)
+            {
+                selectedRow = -1;
+                selectedCol = -1;
+            }
 
             RefreshBoardUI();
+            CheckEndGame();
+        }
 
-            if (board.IsSolved())
+        private void UndoMove()
+        {
+            if (session.UndoLastMove())
+            {
+                selectedRow = -1;
+                selectedCol = -1;
+                RefreshBoardUI();
+            }
+        }
+
+        private void ApplyHint()
+        {
+            if (session.UseHint())
+            {
+                selectedRow = -1;
+                selectedCol = -1;
+                UpdateStatusLabels();
+                RefreshBoardUI();
+                CheckEndGame();
+            }
+        }
+
+        private void CheckEndGame()
+        {
+            if (session.CheckVictory())
             {
                 gameTimer.Stop();
-                recordManager.AddRecord(currentDifficulty, secondsElapsed);
-
-                MessageBox.Show($"Gratulacje! Rozwiązałeś Sudoku w czasie: {FormatTime(secondsElapsed)}",
+                highscoreManager.AddHighscore(session.Difficulty, session.SecondsElapsed);
+                MessageBox.Show($"Gratulacje! Rozwiązałeś Sudoku w czasie: {FormatTime(session.SecondsElapsed)}",
                                 "Wygrana!", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 SwitchPanel(menuPanel);
             }
@@ -328,22 +305,35 @@ namespace SudokuApp
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
-            if (gamePanel.Visible && selectedRow != -1 && selectedCol != -1)
+            if (gamePanel.Visible)
             {
-                if (keyData >= Keys.D1 && keyData <= Keys.D9)
+                if (keyData == Keys.N)
                 {
-                    InputNumber((int)keyData - (int)Keys.D1 + 1);
+                    ToggleNoteMode();
                     return true;
                 }
-                if (keyData >= Keys.NumPad1 && keyData <= Keys.NumPad9)
+                if (keyData == (Keys.Control | Keys.Z))
                 {
-                    InputNumber((int)keyData - (int)Keys.NumPad1 + 1);
+                    UndoMove();
                     return true;
                 }
-                if (keyData == Keys.Back || keyData == Keys.Delete)
+                if (selectedRow != -1 && selectedCol != -1)
                 {
-                    InputNumber(0);
-                    return true;
+                    if (keyData >= Keys.D1 && keyData <= Keys.D9)
+                    {
+                        InputNumber((int)keyData - (int)Keys.D1 + 1);
+                        return true;
+                    }
+                    if (keyData >= Keys.NumPad1 && keyData <= Keys.NumPad9)
+                    {
+                        InputNumber((int)keyData - (int)Keys.NumPad1 + 1);
+                        return true;
+                    }
+                    if (keyData == Keys.Back || keyData == Keys.Delete)
+                    {
+                        InputNumber(0);
+                        return true;
+                    }
                 }
             }
             return base.ProcessCmdKey(ref msg, keyData);
@@ -355,18 +345,36 @@ namespace SudokuApp
             {
                 for (int c = 0; c < 9; c++)
                 {
-                    int val = board.Current[r, c];
-                    boardButtons[r, c].Text = val == 0 ? "" : val.ToString();
+                    Field field = session.Board[r, c];
+                    Button cellBtn = boardButtons[r, c];
 
-                    if (board.Initial[r, c] != 0)
+                    if (field.IsFixed)
                     {
-                        boardButtons[r, c].BackColor = Theme.CellFixed;
-                        boardButtons[r, c].ForeColor = Theme.Text;
+                        cellBtn.Font = normalCellFont;
+                        cellBtn.Text = field.CurrentValue.ToString();
+                        cellBtn.BackColor = theme.CellFixed;
+                        cellBtn.ForeColor = theme.Text;
+                    }
+                    else if (!field.IsEmpty)
+                    {
+                        cellBtn.Font = normalCellFont;
+                        cellBtn.Text = field.CurrentValue.ToString();
+                        cellBtn.BackColor = theme.CellBg;
+                        cellBtn.ForeColor = theme.Accent;
+                    }
+                    else if (field.Notes.Count > 0)
+                    {
+                        cellBtn.Font = noteCellFont;
+                        cellBtn.Text = field.FormatNotes();
+                        cellBtn.BackColor = theme.CellBg;
+                        cellBtn.ForeColor = theme.NoteText;
                     }
                     else
                     {
-                        boardButtons[r, c].BackColor = Theme.CellBg;
-                        boardButtons[r, c].ForeColor = Theme.Accent;
+                        cellBtn.Font = normalCellFont;
+                        cellBtn.Text = "";
+                        cellBtn.BackColor = theme.CellBg;
+                        cellBtn.ForeColor = theme.Accent;
                     }
                 }
             }
@@ -379,75 +387,42 @@ namespace SudokuApp
             {
                 for (int c = 0; c < 9; c++)
                 {
-                    if (board.Initial[r, c] == 0)
-                        boardButtons[r, c].BackColor = Theme.CellBg;
+                    Field field = session.Board[r, c];
 
-                    int val = board.Current[r, c];
+                    if (!field.IsFixed)
+                        boardButtons[r, c].BackColor = theme.CellBg;
 
-                    // Błąd wyświetla się tylko w przypadku konfliktu z inną cyfrą na planszy
-                    if (val != 0 && board.Initial[r, c] == 0 && HasConflict(r, c, val))
+                    if (!field.IsEmpty && !field.IsFixed && session.Validator.HasConflict(session.Board, r, c, field.CurrentValue))
                     {
-                        boardButtons[r, c].BackColor = Theme.CellError;
+                        boardButtons[r, c].BackColor = theme.CellError;
                     }
                 }
             }
 
             if (selectedRow != -1 && selectedCol != -1)
             {
-                boardButtons[selectedRow, selectedCol].BackColor = Theme.CellSelected;
+                boardButtons[selectedRow, selectedCol].BackColor = theme.CellSelected;
             }
         }
 
-        private bool HasConflict(int row, int col, int val)
+        private void UpdateStatusLabels()
         {
-            for (int i = 0; i < 9; i++)
+            timerLabel.Text = $"Czas: {FormatTime(session.SecondsElapsed)}  |  {session.Difficulty}";
+            btnHint.Text = $"Podpowiedź ({session.Hints.RemainingHints})";
+            btnHint.Enabled = session.Hints.RemainingHints > 0;
+
+            if (session.IsNoteMode)
             {
-                if (i != col && board.Current[row, i] == val) return true;
-                if (i != row && board.Current[i, col] == val) return true;
+                btnNoteMode.Text = "Tryb: Roboczy";
+                btnNoteMode.BackColor = theme.NoteActive;
+                btnNoteMode.ForeColor = Color.White;
             }
-
-            int startRow = (row / 3) * 3;
-            int startCol = (col / 3) * 3;
-            for (int r = 0; r < 3; r++)
+            else
             {
-                for (int c = 0; c < 3; c++)
-                {
-                    int currR = startRow + r;
-                    int currC = startCol + c;
-                    if ((currR != row || currC != col) && board.Current[currR, currC] == val)
-                        return true;
-                }
+                btnNoteMode.Text = "Tryb: Zwykły";
+                btnNoteMode.BackColor = theme.Card;
+                btnNoteMode.ForeColor = theme.Text;
             }
-
-            return false;
-        }
-
-        private void GameTimer_Tick(object sender, EventArgs e)
-        {
-            secondsElapsed++;
-            timerLabel.Text = $"Czas: {FormatTime(secondsElapsed)}";
-        }
-
-        private Panel CreateBasePanel()
-        {
-            return new Panel { Dock = DockStyle.Fill, BackColor = Theme.Bg, Visible = false };
-        }
-
-        private Button CreateButton(string text, int x, int y, Color? bg = null)
-        {
-            Button btn = new Button
-            {
-                Text = text,
-                Size = new Size(200, 50),
-                Location = new Point(x, y),
-                FlatStyle = FlatStyle.Flat,
-                BackColor = bg ?? Theme.Accent,
-                ForeColor = Theme.Text,
-                Font = new Font("Segoe UI", 12, FontStyle.Bold),
-                Cursor = Cursors.Hand
-            };
-            btn.FlatAppearance.BorderSize = 0;
-            return btn;
         }
 
         private void SwitchPanel(Panel target)
@@ -456,14 +431,12 @@ namespace SudokuApp
             difficultyPanel.Visible = false;
             recordsPanel.Visible = false;
             gamePanel.Visible = false;
-
             target.Visible = true;
         }
 
         private string FormatTime(int seconds)
         {
-            TimeSpan t = TimeSpan.FromSeconds(seconds);
-            return t.ToString(@"mm\:ss");
+            return TimeSpan.FromSeconds(seconds).ToString(@"mm\:ss");
         }
     }
 }
